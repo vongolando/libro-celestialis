@@ -23,7 +23,10 @@ book.addEventListener('pointerdown',e=>{
   startX=e.clientX;startY=e.clientY;startMusic();downFace=e.target.closest('.face');downPtr=e.pointerType;
   /* Zoom/pan del tomo (2026-12-04): MOUSE — tasto sinistro premuto = trascina il libro. */
   if(downPtr==='mouse'&&e.button===0){stDrag={x:e.clientX,y:e.clientY,px:stPanX,py:stPanY,moved:false};book.setPointerCapture(e.pointerId);return}
-  if(downPtr!=='mouse')return;
+  /* FIX 2026-12-04 (bug mobile segnalato: "pinch con due dita non succede nulla"): la guard
+   era INVERTITA — `downPtr!=='mouse'` restituiva per OGNI touch, quindi touchPtrs non si
+   popolava mai e il pinch non poteva partire. Ora passano solo touch/pen. */
+  if(downPtr!=='touch'&&downPtr!=='pen')return;
   touchPtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   book.setPointerCapture(e.pointerId);
   if(touchPtrs.size===1){stPanned=false;return}
@@ -69,10 +72,15 @@ book.addEventListener('pointerup',e=>{
   /* Drag col mouse = pan del tomo: NON sfoglia e NON apre nulla (2026-12-04). */
   if(wasDrag){clearTimeout(tapTimer);lastTap=0;return}
   const wasTouch=touchPtrs.has(e.pointerId);
+  /* FIX 2026-12-04: lo stato "il gesto è stato pinch/pan" va valutato PRIMA della
+     reset a size===0, altrimenti sul sollevamento dell'ULTIMA dita del pinch il check
+     cadeva (pinchedOnce già a false) e la distanza >35px dalla prima pointerdown
+     sfogliava la pagina per sbaglio. */
+  const wasMulti=pinchedOnce||stPanned||touchPtrs.size>=2;
   touchPtrs.delete(e.pointerId);
   if(touchPtrs.size===0){pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag')}
   /* Touch: dopo pinch o pan non si sfoglia né si apre nulla (2026-12-04). */
-  if(wasTouch&&(pinchedOnce||stPanned)){clearTimeout(tapTimer);lastTap=0;return}
+  if(wasTouch&&wasMulti){clearTimeout(tapTimer);lastTap=0;return}
   if(wasTouch&&touchPtrs.size>0)return;
   const distance=e.clientX-startX;const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
   if(Math.abs(distance)>35){clearTimeout(tapTimer);lastTap=0;go(current+(distance<0?1:-1));return}
@@ -88,10 +96,29 @@ render();
 
 const MUSIC_SOURCE='assets/soundtrack.mp3';
 const music=document.querySelector('#soundtrack');
-function startMusic(){if(!music.getAttribute('src')||!music.paused)return;music.play().catch(()=>{});}
-if(MUSIC_SOURCE){music.src=MUSIC_SOURCE;music.volume=.45;startMusic()
-const kick=()=>{startMusic();window.removeEventListener('pointerdown',kick);window.removeEventListener('keydown',kick)};
-window.addEventListener('pointerdown',kick);window.addEventListener('keydown',kick)}
+let musicUnlocked=false;
+function startMusic(){
+  if(!music.getAttribute('src')||!music.paused)return;
+  /* FIX 2026-12-04 (bug mobile segnalato: "la musica non parte subito, serve un tocco"):
+     iOS Safari (e gran parte di Android) BLOCCANO l'autoplay non mutato. Prima il
+     play() fallente finiva in un .catch() silenzioso → musica morta finché l'utente
+     non toccava. Ora: se il play non mutato è bloccato, si parte MUTI (operazione di
+     solito consentita) → la traccia è già in riproduzione alla posizione giusta, e
+     unlockMusic() toglie il muto al PRIMO gesto (il primo tap: quello per sfogliare).
+     Su desktop il play non mutato passa normalmente: musica subito con il suono. */
+  music.play().catch(()=>{music.muted=true;music.play().catch(()=>{})})
+}
+function unlockMusic(){
+  if(musicUnlocked)return;musicUnlocked=true;
+  startMusic();
+  music.muted=false;
+  sfx.forEach(a=>a.muted=false)
+}
+if(MUSIC_SOURCE){
+  music.src=MUSIC_SOURCE;music.volume=.45;startMusic();
+  const kick=()=>{unlockMusic();window.removeEventListener('pointerdown',kick);window.removeEventListener('keydown',kick)};
+  window.addEventListener('pointerdown',kick);window.addEventListener('keydown',kick)
+}
 const sfx=[1,2,3,4,5,6,7].map(n=>new Audio(`assets/pagina-0${n}.mp3`));sfx.forEach(a=>a.volume=.9);let sfxI=0;
 function flipSound(){const a=sfx[sfxI];sfxI=(sfxI+1)%sfx.length;a.currentTime=0;a.play().catch(()=>{})}
 
