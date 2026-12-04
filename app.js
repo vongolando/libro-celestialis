@@ -118,30 +118,37 @@ function playMusic(){const p=music.play();if(p&&p.catch)p.catch(()=>{})}
 const sfx=[1,2,3,4,5,6,7].map(n=>new Audio(`assets/pagina-0${n}.mp3`));sfx.forEach(a=>a.volume=.9);let sfxI=0;
 function flipSound(){const a=sfx[sfxI];sfxI=(sfxI+1)%sfx.length;a.currentTime=0;a.play().catch(()=>{})}
 /* Musica (2026-12-05):
-   iOS/Android NON permettono audio "a sorpresa" su una PRIMA visita: è una
-   policy del browser (anti-audio-imprevisto), non un bug del codice, e non è
-   aggirabile in modo legittimo a zero tocchi. Per rendere il gesto necessario
-   invisibile:
-   • a load si prova con il suono; se il browser lo blocca (mobile) si riparte
-     MUTI (l'autoplay muto è CONSENTITO) → la traccia è già in riproduzione e in
-     buffer, quindi il PRIMO tocco dà suono IMMEDIATO (niente attesa download);
-   • al primo gesto (fase CAPTURE, prima dei handler del libro) si toglie il muto:
-     suono immediato, nessun play() in gara.
-   • Su desktop, se l'autoplay con suono è permesso, parte subito da solo.
-   • play() su un elemento già in corso è un no-op: se la traccia si ferma, il
-     tocco successivo la riavvia. Il muto utente (tasto M) resta rispettato: dopo
-     lo unlock i gesti non toccano più il muto. */
+   iOS/Android NON permettono audio "a sorpresa" a zero tocchi: è una policy del
+   browser (anti-audio-imprevisto), non aggirabile in modo legittimo. Soluzione
+   approvata dall'utente: uno SPLASH iniziale (nuvole + pergamena + “- clicca
+   qua -”) che il browser non blocca. Quel click = l'UNICO play() della
+   soundtrack, dentro il gesto utente → suono immediato, nessun play() in gara.
+   Il muto utente (tasto M) resta disponibile in qualsiasi momento. */
+/* Splash “clicca per inizio” (2026-12-05):
+   l'audio parte SOLO da questo click — l'UNICO play() della soundtrack, dentro il
+   gesto utente. Sblocca l'autoplay su iOS/Android (bloccato a zero tocchi) e dà
+   suono immediato. Niente più hook su window (evita play() in gara). */
 music.src=MUSIC_SOURCE;
 music.muted=false;
-const _m=music.play();
-if(_m&&_m.catch)_m.catch(()=>{music.muted=true;playMusic()});
-let musicUnlocked=false;
-function onMusicGesture(){
-  if(!musicUnlocked){musicUnlocked=true;music.muted=false}
-  playMusic()
+const splash=document.querySelector('#splash');
+const splashParchment=document.querySelector('#splash .parchment');
+const splashCta=document.querySelector('#splash .cta');
+const taglineEl=document.querySelector('#tagline');
+if(taglineEl&&splashParchment&&splashCta){splashParchment.insertBefore(taglineEl,splashCta)}
+let splashDone=false;
+function dismissSplash(){
+  if(!splash||splashDone)return;
+  splashDone=true;
+  music.muted=false;
+  playMusic();
+  splash.classList.add('open');
+  const dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:1150;
+  setTimeout(()=>{splash.setAttribute('hidden','');splash.style.display='none';if(book)book.focus({preventScroll:true})},dur)
 }
-const MUSIC_HOOKS=['pointerdown','touchend','mousedown','keydown'];
-MUSIC_HOOKS.forEach(t=>window.addEventListener(t,onMusicGesture,{capture:true,passive:true}))
+if(splash){
+  splash.addEventListener('click',dismissSplash);
+  splash.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();dismissSplash()}});
+}
 
 /* ── Zoom interattivo per desktop (2026-12-04) ───────────────────────────────
    Doppio clic su una pagina → la pagina si allarga in animazione (dal suo
