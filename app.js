@@ -12,7 +12,7 @@ function face(data,side){const node=document.createElement('div');node.className
 const nodes=sheets.map(([front,back])=>{const el=document.createElement('div');el.className='sheet';el.append(face(front,'front'),face(back,'back'));book.append(el);return el});
 const dots=document.querySelector('#dots');labels.forEach((label,i)=>{const b=document.createElement('button');b.setAttribute('aria-label',label);b.onclick=()=>go(i);dots.append(b)});
 function render(){book.classList.toggle('open',current>0&&current<sheets.length);book.classList.toggle('closed-back',current===sheets.length);nodes.forEach((el,i)=>{el.classList.toggle('turned',i<current);el.style.zIndex=i<current?i+1:sheets.length-i;el.children[0].setAttribute('aria-hidden',i!==current);el.children[1].setAttribute('aria-hidden',i!==current-1)});document.querySelector('#status').textContent=labels[current];document.querySelector('#prev').disabled=current===0;document.querySelector('#next').disabled=current===sheets.length;document.querySelector('#zoomLeft').disabled=current===0;document.querySelector('#zoomRight').disabled=current===sheets.length;[...dots.children].forEach((b,i)=>{b.classList.toggle('active',i===current);b.setAttribute('aria-current',i===current?'step':'false')})}
-function go(target){if(busy||target<0||target>sheets.length||target===current)return;startMusic();flipSound();const old=current;current=target;render();busy=true;const moving=nodes[target>old?old:old-1];moving.style.zIndex=30;setTimeout(()=>{busy=false;render()},matchMedia('(prefers-reduced-motion: reduce)').matches?0:920)}
+function go(target){if(busy||target<0||target>sheets.length||target===current)return;flipSound();const old=current;current=target;render();busy=true;const moving=nodes[target>old?old:old-1];moving.style.zIndex=30;setTimeout(()=>{busy=false;render()},matchMedia('(prefers-reduced-motion: reduce)').matches?0:920)}
 document.querySelector('#prev').onclick=()=>go(current-1);document.querySelector('#next').onclick=()=>go(current+1);
 let startX=0,startY=0,tapTimer=null,lastTap=0,downFace=null,downPtr='',stDrag=null;
 /* Gestuali touch sul tomo (2026-12-04): due dita = pinch zoom (0,5×–3×, segue il punto
@@ -20,7 +20,7 @@ let startX=0,startY=0,tapTimer=null,lastTap=0,downFace=null,downPtr='',stDrag=nu
    ingrandita (comportamento invariato). */
 const touchPtrs=new Map();let pinch=null,pinchedOnce=false,stPanned=false;
 book.addEventListener('pointerdown',e=>{
-  startX=e.clientX;startY=e.clientY;startMusic();downFace=e.target.closest('.face');downPtr=e.pointerType;
+  startX=e.clientX;startY=e.clientY;downFace=e.target.closest('.face');downPtr=e.pointerType;
   /* Zoom/pan del tomo (2026-12-04): MOUSE — tasto sinistro premuto = trascina il libro. */
   if(downPtr==='mouse'&&e.button===0){stDrag={x:e.clientX,y:e.clientY,px:stPanX,py:stPanY,moved:false};book.setPointerCapture(e.pointerId);return}
   /* FIX 2026-12-04 (bug mobile segnalato: "pinch con due dita non succede nulla"): la guard
@@ -82,14 +82,13 @@ book.addEventListener('pointerup',e=>{
   if(wasTouch&&touchPtrs.size>0)return;
   /* Touch: dopo un pinch questo rilascio è assorbito (niente tap, niente sfoglio). */
   if(wasPinch){clearTimeout(tapTimer);lastTap=0;return}
-  const distance=e.clientX-startX;const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
-  if(Math.abs(distance)>35){clearTimeout(tapTimer);lastTap=0;go(current+(distance<0?1:-1));return}
-  /* FIX 2026-12-05 (report utente: "a zoom alto il doppio tap non resetta e il tap
-     singolo non sfoglia"): da zoomato, ANCHE 1px di jitter del dito impostava
-     stPanned e il vecchio ramo assommava OGNI tap con jitter (né sfoglio né reset).
-     Ora: movimento dal down ≥24px = PAN vero → assorbito (nessun tap); <24px = TAP
-     → singolo sfoglia, doppio resetta. Sempre, a qualsiasi livello di zoom. */
-  if(wasTouch&&wasPan&&Math.hypot(e.clientX-startX,e.clientY-startY)>=24){clearTimeout(tapTimer);lastTap=0;return}
+  const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
+  /* FIX 2026-12-05 (report utente: "se scorro con un dito mi gira le pagine"):
+     il drag a 1 dito NON sfoglia MAI. Movimento dal down ≥24px = drag: da zoomato
+     è PAN (gestito da pointermove), a zoom originale è assorbito e non fa nulla.
+     Sfogliano SOLO i TAP (movimento <24px): metà destra = avanti, sinistra = indietro.
+     Sostituisce il ramo swipe >35px e il vecchio ramo wasPan. */
+  if(wasTouch&&Math.hypot(e.clientX-startX,e.clientY-startY)>=24){clearTimeout(tapTimer);lastTap=0;return}
   const now=Date.now();
   /* DOUBLE TAP/CLICK. Touch (2026-12-05, richiesto): doppio tap = SOLO reset dello
      zoom (se zoom≠1) e funziona SEMPRE, anche durante un flip (busy). A zoom
@@ -113,41 +112,26 @@ render();
 
 const MUSIC_SOURCE='assets/soundtrack.mp3';
 const music=document.querySelector('#soundtrack');
-let musicUnlocked=false;
-function tryPlay(){
-  const p=music.play();
-  if(p&&p.catch)p.catch(()=>{})
-}
-function startMusic(){
-  if(!music.getAttribute('src')||!music.paused)return;
-  /* FIX 2026-12-05 v2 (mobile: "la musica non parte, ma neanche prima"):
-     la v1 partiva MUTI DENTRO il .catch() del play() fallito: due play() in
-     sequenza rapida, e su alcuni browser (iOS) il secondo poteva essere
-     ignorato a sua volta → traccia ferma anche dopo i tocchi.
-     Ora il tentativo muto è RIMANDATO di 250ms e condizionato sul check
-     "è ancora ferma?": sul desktop il play non mutato passa subito (il
-     fallback non scatta); sul mobile, se dopo 250ms la traccia è ancora
-     ferma, si riparte MUTI (operazione consentita dalle policy) → la musica
-     è già in riproduzione e unlockMusic() la rende udibile al PRIMO gesto. */
-  tryPlay();
-  setTimeout(()=>{if(music.paused){music.muted=true;tryPlay()}},250)
-}
-function unlockMusic(){
-  if(musicUnlocked)return;musicUnlocked=true;
-  /* Al primo gesto: TOLGO il muto PRIMA di play() (stesso task del gesto),
-     così iOS/Android avviano la traccia già udibile, senza transizione muta. */
-  music.muted=false;
-  sfx.forEach(a=>a.muted=false);
-  tryPlay()
-}
-if(MUSIC_SOURCE){
-  music.preload='auto';music.src=MUSIC_SOURCE;music.volume=.45;startMusic();
-  const unlockHooks=['pointerdown','keydown','touchend'];
-  const kick=()=>{unlockMusic();unlockHooks.forEach(t=>window.removeEventListener(t,kick))};
-  unlockHooks.forEach(t=>window.addEventListener(t,kick,{passive:true}))
-}
+music.loop=true;music.preload='auto';music.volume=.45;music.muted=false;
+function playMusic(){const p=music.play();if(p&&p.catch)p.catch(()=>{})}
+/* SFX per il cambio pagina (consentiti su iOS dopo il primo gesto). */
 const sfx=[1,2,3,4,5,6,7].map(n=>new Audio(`assets/pagina-0${n}.mp3`));sfx.forEach(a=>a.volume=.9);let sfxI=0;
 function flipSound(){const a=sfx[sfxI];sfxI=(sfxI+1)%sfx.length;a.currentTime=0;a.play().catch(()=>{})}
+/* Musica — FIX 2026-12-05 (report utente: "la musica non parte ancora"):
+   iOS/Android bloccano l'avvio audio senza un gesto utente, e la versione
+   precedente aveva fino a 4 play() in gara (load + fallback 250ms + pointerdown
+   del libro + hook su window): su iOS il doppio play() ravvicinato lasciava la
+   traccia ferma anche dopo i tocchi. Ora esiste UN SOLO percorso di avvio:
+   • a load: play() → passa sul desktop, rifiutato in silenzio sul mobile;
+   • a ogni gesto reale (pointerdown/touchend/mousedown/keydown, fase CAPTURE
+     → corre PRIMA dei handler del libro, nessun play() in gara): play() sincr.
+   play() su un elemento già in riproduzione è un no-op, quindi se la traccia
+   si ferma (es. OS la sospende) il tocco successivo la riavvia da solo.
+   Nient'altro chiama play() sulla traccia: go() e il libro non la riavviano più. */
+music.src=MUSIC_SOURCE;
+playMusic();
+const MUSIC_HOOKS=['pointerdown','touchend','mousedown','keydown'];
+MUSIC_HOOKS.forEach(t=>window.addEventListener(t,()=>playMusic(),{capture:true,passive:true}))
 
 /* ── Zoom interattivo per desktop (2026-12-04) ───────────────────────────────
    Doppio clic su una pagina → la pagina si allarga in animazione (dal suo
