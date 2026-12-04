@@ -112,26 +112,36 @@ render();
 
 const MUSIC_SOURCE='assets/soundtrack.mp3';
 const music=document.querySelector('#soundtrack');
-music.loop=true;music.preload='auto';music.volume=.45;music.muted=false;
+music.loop=true;music.preload='auto';music.volume=.45;
 function playMusic(){const p=music.play();if(p&&p.catch)p.catch(()=>{})}
 /* SFX per il cambio pagina (consentiti su iOS dopo il primo gesto). */
 const sfx=[1,2,3,4,5,6,7].map(n=>new Audio(`assets/pagina-0${n}.mp3`));sfx.forEach(a=>a.volume=.9);let sfxI=0;
 function flipSound(){const a=sfx[sfxI];sfxI=(sfxI+1)%sfx.length;a.currentTime=0;a.play().catch(()=>{})}
-/* Musica — FIX 2026-12-05 (report utente: "la musica non parte ancora"):
-   iOS/Android bloccano l'avvio audio senza un gesto utente, e la versione
-   precedente aveva fino a 4 play() in gara (load + fallback 250ms + pointerdown
-   del libro + hook su window): su iOS il doppio play() ravvicinato lasciava la
-   traccia ferma anche dopo i tocchi. Ora esiste UN SOLO percorso di avvio:
-   • a load: play() → passa sul desktop, rifiutato in silenzio sul mobile;
-   • a ogni gesto reale (pointerdown/touchend/mousedown/keydown, fase CAPTURE
-     → corre PRIMA dei handler del libro, nessun play() in gara): play() sincr.
-   play() su un elemento già in riproduzione è un no-op, quindi se la traccia
-   si ferma (es. OS la sospende) il tocco successivo la riavvia da solo.
-   Nient'altro chiama play() sulla traccia: go() e il libro non la riavviano più. */
+/* Musica (2026-12-05):
+   iOS/Android NON permettono audio "a sorpresa" su una PRIMA visita: è una
+   policy del browser (anti-audio-imprevisto), non un bug del codice, e non è
+   aggirabile in modo legittimo a zero tocchi. Per rendere il gesto necessario
+   invisibile:
+   • a load si prova con il suono; se il browser lo blocca (mobile) si riparte
+     MUTI (l'autoplay muto è CONSENTITO) → la traccia è già in riproduzione e in
+     buffer, quindi il PRIMO tocco dà suono IMMEDIATO (niente attesa download);
+   • al primo gesto (fase CAPTURE, prima dei handler del libro) si toglie il muto:
+     suono immediato, nessun play() in gara.
+   • Su desktop, se l'autoplay con suono è permesso, parte subito da solo.
+   • play() su un elemento già in corso è un no-op: se la traccia si ferma, il
+     tocco successivo la riavvia. Il muto utente (tasto M) resta rispettato: dopo
+     lo unlock i gesti non toccano più il muto. */
 music.src=MUSIC_SOURCE;
-playMusic();
+music.muted=false;
+const _m=music.play();
+if(_m&&_m.catch)_m.catch(()=>{music.muted=true;playMusic()});
+let musicUnlocked=false;
+function onMusicGesture(){
+  if(!musicUnlocked){musicUnlocked=true;music.muted=false}
+  playMusic()
+}
 const MUSIC_HOOKS=['pointerdown','touchend','mousedown','keydown'];
-MUSIC_HOOKS.forEach(t=>window.addEventListener(t,()=>playMusic(),{capture:true,passive:true}))
+MUSIC_HOOKS.forEach(t=>window.addEventListener(t,onMusicGesture,{capture:true,passive:true}))
 
 /* ── Zoom interattivo per desktop (2026-12-04) ───────────────────────────────
    Doppio clic su una pagina → la pagina si allarga in animazione (dal suo
