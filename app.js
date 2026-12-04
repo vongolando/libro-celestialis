@@ -73,39 +73,35 @@ book.addEventListener('pointerup',e=>{
   /* Drag col mouse = pan del tomo: NON sfoglia e NON apre nulla (2026-12-04). */
   if(wasDrag){clearTimeout(tapTimer);lastTap=0;return}
   const wasTouch=touchPtrs.has(e.pointerId);
-  /* FIX 2026-12-04: lo stato "il gesto è stato pinch/pan" va valutato PRIMA della
-     reset a size===0, altrimenti sul sollevamento dell'ULTIMA dita del pinch il check
-     cadeva (pinchedOnce già a false) e la distanza >35px dalla prima pointerdown
-     sfogliava la pagina per sbaglio. */
-  const wasMulti=pinchedOnce||stPanned||touchPtrs.size>=2;
+  /* Lo stato "pinch/pan" va valutato PRIMA della reset a size===0, altrimenti sul
+     sollevamento dell'ULTIMA dita del pinch il check cadeva (pinchedOnce già a false)
+     e la distanza >35px dalla prima pointerdown sfogliava per sbaglio (2026-12-04). */
+  const wasPinch=pinchedOnce,wasPan=stPanned;
   touchPtrs.delete(e.pointerId);
   if(touchPtrs.size===0){pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag')}
-  /* Touch: dopo pinch o pan non si sfoglia né si apre nulla (2026-12-04). */
-  if(wasTouch&&wasMulti){
-    clearTimeout(tapTimer);
-    /* Doppio tap rapido in stato ZOOMATO (2026-12-05): reset al livello originale.
-       I singoli tap zoomati vengono assorbiti dal pan (stPanned) e non arrivano
-       mai al ramo tap, quindi qui contiamo il rilascio come candidato doppio tap
-       solo se il movimento dal down è da TAP (<12px): un drag di pan vero non conta. */
-    if(Math.abs(stZoom-1)>0.001&&Math.hypot(e.clientX-startX,e.clientY-startY)<12){
-      const now=Date.now();
-      if(now-lastTap<300){lastTap=0;resetStageZoom();return}
-      lastTap=now;
-    }
-    lastTap=0;
-    return
-  }
   if(wasTouch&&touchPtrs.size>0)return;
+  /* Touch: dopo un pinch questo rilascio è assorbito (niente tap, niente sfoglio). */
+  if(wasPinch){clearTimeout(tapTimer);lastTap=0;return}
   const distance=e.clientX-startX;const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
   if(Math.abs(distance)>35){clearTimeout(tapTimer);lastTap=0;go(current+(distance<0?1:-1));return}
-  if(busy)return;const now=Date.now();if(now-lastTap<300){clearTimeout(tapTimer);lastTap=0;
-  /* MOBILE (2026-12-05, richiesto dall'utente): il doppio tap su touch fa SOLO
-     reset dello zoom (se zoom≠1); a zoom originale non fa nulla. Rimosso il
-     doppio-tap che apriva pagina ingrandita/lettore su touch: su mobile si usa
-     solo lo zoom manuale. DESKTOP invariato: doppio clic mouse = pagina
-     ingrandita o lettore. */
-  if(wasTouch){if(Math.abs(stZoom-1)>0.001)resetStageZoom();return}
-  if(downFace){expandFace(downFace);return}openReader(side);return}lastTap=now;tapTimer=setTimeout(()=>{go(current+(side==='right'?1:-1));lastTap=0},300)
+  /* FIX 2026-12-05 (report utente: "a zoom alto il doppio tap non resetta e il tap
+     singolo non sfoglia"): da zoomato, ANCHE 1px di jitter del dito impostava
+     stPanned e il vecchio ramo assommava OGNI tap con jitter (né sfoglio né reset).
+     Ora: movimento dal down ≥24px = PAN vero → assorbito (nessun tap); <24px = TAP
+     → singolo sfoglia, doppio resetta. Sempre, a qualsiasi livello di zoom. */
+  if(wasTouch&&wasPan&&Math.hypot(e.clientX-startX,e.clientY-startY)>=24){clearTimeout(tapTimer);lastTap=0;return}
+  const now=Date.now();
+  /* DOUBLE TAP/CLICK. Touch (2026-12-05, richiesto): doppio tap = SOLO reset dello
+     zoom (se zoom≠1) e funziona SEMPRE, anche durante un flip (busy). A zoom
+     originale non fa nulla. Mouse (desktop invariato): doppio clic = pagina
+     ingrandita o lettore (bloccato se in corso un flip, come prima). */
+  if(now-lastTap<350){clearTimeout(tapTimer);lastTap=0;
+    if(wasTouch){if(Math.abs(stZoom-1)>0.001)resetStageZoom();return}
+    if(busy)return;
+    if(downFace){expandFace(downFace);return}openReader(side);return}
+  /* TAP/CLICK singolo: sfoglio (dopo una finestra di 350ms che permette il doppio tap). */
+  if(busy)return;
+  lastTap=now;clearTimeout(tapTimer);tapTimer=setTimeout(()=>{go(current+(side==='right'?1:-1));lastTap=0},350)
 });
 book.addEventListener('pointercancel',()=>{endStageDrag();touchPtrs.clear();pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag');clearTimeout(tapTimer);lastTap=0});
 function openReader(side){const page=side==='left'?sheets[current-1]?.[1]:sheets[current]?.[0];if(!page)return;lastFocus=document.activeElement;zoom=1;const content=document.querySelector('#enlarged');content.replaceChildren(face(page,''));document.querySelector('#readerTitle').textContent=page.title;reader.showModal();setZoom(1)}
