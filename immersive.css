@@ -1,0 +1,68 @@
+/* ⚠️ ATTENZIONE (lezione 2026-12-04, vedi handoff.md):
+   Questo file è caricato DOPO style.css e vince la cascata.
+   MAI usare lo shorthand `transition:` (o `animation:`, `background:`, …) su .book/.sheet/.stage:
+   sovrascriverebbe le transizioni animate in style.css (es. .book{transition:transform .85s ease} = sfoglio).
+   Se serve una nuova transizione, esplicitare TUTTE le proprietà o usare un selettore nuovo (es. #calligraphy).
+   Dopo modifiche: testare lo sfoglio + refresh forzato (Ctrl+Shift+R). */
+body{height:100dvh;overflow:hidden;background:#dfe7ee}
+.cloud-fallback{background:radial-gradient(ellipse at 25% 30%,#ffffff,transparent 55%),radial-gradient(ellipse at 75% 70%,#f4f8fb,transparent 50%),#c3d2dd;background-size:150% 150%;animation:cloud-drift 24s ease-in-out infinite alternate}
+@keyframes cloud-drift{from{background-position:0 20%}to{background-position:90% 80%}}
+body>header,nav,.reading,.hint,body>footer{display:none}
+main{height:100%;position:relative;z-index:2;display:grid;place-items:center}
+.stage{width:100%;height:100%;padding:0 12px;overflow:visible}
+.book{width:min(1100px,94vw,calc((100dvh - 155px)*1.33333));outline:none;touch-action:pan-y;user-select:none}
+.book:focus-visible{outline:1px solid #c7ae7870;outline-offset:10px}
+#clouds{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+/* Scritta "La vostra avventura comincia qui" — immagine sopra il libro (2026-12-04).
+   Selettore nuovo e isolato: non tocca .book/.sheet/.stage (regola d'oro del handoff).
+   --bw ripete ESATTAMENTE la formula di width del .book qui sopra (stessa risoluzione).
+   --th = altezza scritta: la più grande possibile, limitata SOLO dallo spazio sopra il libro (top ≥ 0)
+   e dalla larghezza viewport. Box ESATTAMENTE 3:1 = PROPORZIONE ORIGINALE dell'immagine (2172x724),
+   mai stretch.
+   ⚠️ LEZIONE 2026-12-04 (root cause dello "schiacciata sulla larghezza"): una percentuale (es. 50%)
+   dentro una custom property si risolve in base alla PROPRIETÀ che la usa: in `height` = 50% dell'altezza,
+   in `width:calc(3*var(--th))` = 50% della LARGHEZZA. Con viewport non quadrati la box NON è 3:1.
+   FIX: usare unità viewport (50dvh, vw) dentro le variabili, MAI percentuali.
+   top = 50dvh - .375*--bw - 8px - --th  =>  se --th tocca il limite alto, top = 0 (sempre visibile).
+   mix-blend-mode:multiply: ridondante (il PNG è già trasparente) ma innocuo.
+   Verifiche (box sempre 3:1, top ≥ 0, larghezza ≤ 94vw):
+   1920x1080 -> 359x119, top 0; 1366x768 -> 209x69, top 0; 643x1131 -> 604x201, top 129;
+   1200x1500 (finestra alta) -> 989x329, top 0. Sempre dentro lo schermo. */
+.stage{position:relative;--bw:min(1100px,94vw,calc((100dvh - 155px)*1.33333));--th:min(calc(50dvh - .375*var(--bw) - 8px),calc(94vw/3))}
+#tagline{position:absolute;left:50%;top:calc(50dvh - .375*var(--bw) - 8px - var(--th));width:calc(3*var(--th));height:var(--th);object-fit:fill;transform:translateX(-50%);z-index:3;pointer-events:none;user-select:none;mix-blend-mode:multiply}
+/* Oscillazione leggera per lettera (2026-12-04): la calligrafia (2172x724) è tagliata in 28 fette
+   sovrapposte di 3px (calli-01..28.png, stessa identica immagine nell'overlap → cucitura invisibile
+   anche in animazione; il corsivo resta collegato). Ogni fetta oscilla con fase sfalsata
+   (animation-delay inline) → onda dolce che percorre la scritta. Amplitudine minima: ±1.1% di altezza
+   (≈1-2px a schermo) e ±0.35° intorno al baseline. Selettore NUOVO e ISOLATO (#tagline .ltr):
+   non tocca .book/.sheet/.stage (regola d'oro del handoff). Zero JS. L'originale calligrafia.png
+   resta in assets/ come backup. */
+#tagline .ltr{position:absolute;top:0;height:100%;transform-origin:50% 90%;animation:ltr-bob 2.6s ease-in-out infinite alternate;will-change:transform}
+@keyframes ltr-bob{from{transform:translateY(-1.1%) rotate(-.35deg)}to{transform:translateY(1.1%) rotate(.35deg)}}
+@media(prefers-reduced-motion:reduce){#tagline .ltr{animation:none}}
+@media(max-width:600px){.book{width:96vw}.stage{padding:0}}
+/* Zoom interattivo per desktop (2026-12-04): doppio clic su una pagina → si allarga in
+   animazione dal suo rettangolo a schermo al centro viewport. Rotella = zoom CENTRICO (crescita simmetrica dal centro, non ancorata al cursore)
+   tasto sinistro premuto = scorrimento in 4 direzioni (con limiti ai bordi),
+   pergamena con X nera in alto a sinistra = ritorno al tomo con animazione inversa.
+   Selettori NUOVI e ISOLATI (#expand, #expandImg, #expandClose): non toccano
+   .book/.sheet/.stage (regola d'oro del handoff). Transizioni espresse in longhand. */
+#expand{position:fixed;inset:0;z-index:40;overflow:hidden;background:rgba(10,14,20,.55);backdrop-filter:blur(7px) saturate(.9);opacity:0;transition-property:opacity;transition-duration:.45s;transition-timing-function:ease}
+#expand.open{opacity:1}
+#expand[hidden]{display:none}
+#expandImg{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 24px 90px rgba(5,8,14,.6),0 6px 18px rgba(5,8,14,.4);border-radius:6px;user-select:none;-webkit-user-select:none;touch-action:none;will-change:transform;cursor:grab}
+#expand.dragging,#expand.dragging #expandImg{cursor:grabbing}
+#expandClose{position:absolute;top:16px;left:16px;z-index:2;width:58px;height:46px;padding:0;border:1px solid #a9895a;border-radius:12px 14px 12px 16px/16px 12px 18px 12px;background:radial-gradient(130% 150% at 18% 0%,rgba(255,255,255,.55),rgba(255,255,255,0) 58%),linear-gradient(158deg,#f4e3c0 0%,#e9d0a0 46%,#d6b57c 100%);box-shadow:0 8px 22px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -6px 14px rgba(112,74,28,.3);color:#15100a;font-size:20px;line-height:1;display:grid;place-items:center;font-family:Georgia,'Times New Roman',serif;cursor:pointer}
+#expandClose:hover{filter:brightness(1.07)}
+#expandClose:active{transform:scale(.95)}
+#expandClose:focus-visible{outline:2px solid #fff3d6;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#expand{transition-property:none}}
+/* Zoom/pan del tomo (2026-12-04): cursori per rotella-zoom + drag-mouse su .stage.
+   Solo cursor: zero impatto su layout/animazioni (.book/.sheet intatte). */
+.stage{cursor:grab}
+.stage.st-drag,.stage.st-drag *{cursor:grabbing}
+/* Mobile (2026-12-04): tocca al browser scroll/zoom nativi dove gestiamo noi i
+   gesti (pinch/drag), altrimenti il pinch verrebbe rubato al libro. Solo
+   touch-action: zero impatto su layout/animazioni. */
+#book{touch-action:none}
+#expand{touch-action:none}
