@@ -99,11 +99,12 @@ book.addEventListener('pointerup',e=>{
   const distance=e.clientX-startX;const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
   if(Math.abs(distance)>35){clearTimeout(tapTimer);lastTap=0;go(current+(distance<0?1:-1));return}
   if(busy)return;const now=Date.now();if(now-lastTap<300){clearTimeout(tapTimer);lastTap=0;
-  /* Doppio tap rapido (2026-12-05): se lo zoom NON è al livello originale, riporta
-     zoom/pan al livello originale (1×, centrato, animato) — senza dover fare
-     pinch-out per riuscire a sfogliare. A zoom originale il comportamento
-     precedente resta invariato (pagina ingrandita / lettore). */
-  if(Math.abs(stZoom-1)>0.001){resetStageZoom();return}
+  /* MOBILE (2026-12-05, richiesto dall'utente): il doppio tap su touch fa SOLO
+     reset dello zoom (se zoom≠1); a zoom originale non fa nulla. Rimosso il
+     doppio-tap che apriva pagina ingrandita/lettore su touch: su mobile si usa
+     solo lo zoom manuale. DESKTOP invariato: doppio clic mouse = pagina
+     ingrandita o lettore. */
+  if(wasTouch){if(Math.abs(stZoom-1)>0.001)resetStageZoom();return}
   if(downFace){expandFace(downFace);return}openReader(side);return}lastTap=now;tapTimer=setTimeout(()=>{go(current+(side==='right'?1:-1));lastTap=0},300)
 });
 book.addEventListener('pointercancel',()=>{endStageDrag();touchPtrs.clear();pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag');clearTimeout(tapTimer);lastTap=0});
@@ -117,27 +118,37 @@ render();
 const MUSIC_SOURCE='assets/soundtrack.mp3';
 const music=document.querySelector('#soundtrack');
 let musicUnlocked=false;
+function tryPlay(){
+  const p=music.play();
+  if(p&&p.catch)p.catch(()=>{})
+}
 function startMusic(){
   if(!music.getAttribute('src')||!music.paused)return;
-  /* FIX 2026-12-04 (bug mobile segnalato: "la musica non parte subito, serve un tocco"):
-     iOS Safari (e gran parte di Android) BLOCCANO l'autoplay non mutato. Prima il
-     play() fallente finiva in un .catch() silenzioso → musica morta finché l'utente
-     non toccava. Ora: se il play non mutato è bloccato, si parte MUTI (operazione di
-     solito consentita) → la traccia è già in riproduzione alla posizione giusta, e
-     unlockMusic() toglie il muto al PRIMO gesto (il primo tap: quello per sfogliare).
-     Su desktop il play non mutato passa normalmente: musica subito con il suono. */
-  music.play().catch(()=>{music.muted=true;music.play().catch(()=>{})})
+  /* FIX 2026-12-05 v2 (mobile: "la musica non parte, ma neanche prima"):
+     la v1 partiva MUTI DENTRO il .catch() del play() fallito: due play() in
+     sequenza rapida, e su alcuni browser (iOS) il secondo poteva essere
+     ignorato a sua volta → traccia ferma anche dopo i tocchi.
+     Ora il tentativo muto è RIMANDATO di 250ms e condizionato sul check
+     "è ancora ferma?": sul desktop il play non mutato passa subito (il
+     fallback non scatta); sul mobile, se dopo 250ms la traccia è ancora
+     ferma, si riparte MUTI (operazione consentita dalle policy) → la musica
+     è già in riproduzione e unlockMusic() la rende udibile al PRIMO gesto. */
+  tryPlay();
+  setTimeout(()=>{if(music.paused){music.muted=true;tryPlay()}},250)
 }
 function unlockMusic(){
   if(musicUnlocked)return;musicUnlocked=true;
-  startMusic();
+  /* Al primo gesto: TOLGO il muto PRIMA di play() (stesso task del gesto),
+     così iOS/Android avviano la traccia già udibile, senza transizione muta. */
   music.muted=false;
-  sfx.forEach(a=>a.muted=false)
+  sfx.forEach(a=>a.muted=false);
+  tryPlay()
 }
 if(MUSIC_SOURCE){
-  music.src=MUSIC_SOURCE;music.volume=.45;startMusic();
-  const kick=()=>{unlockMusic();window.removeEventListener('pointerdown',kick);window.removeEventListener('keydown',kick)};
-  window.addEventListener('pointerdown',kick);window.addEventListener('keydown',kick)
+  music.preload='auto';music.src=MUSIC_SOURCE;music.volume=.45;startMusic();
+  const unlockHooks=['pointerdown','keydown','touchend'];
+  const kick=()=>{unlockMusic();unlockHooks.forEach(t=>window.removeEventListener(t,kick))};
+  unlockHooks.forEach(t=>window.addEventListener(t,kick,{passive:true}))
 }
 const sfx=[1,2,3,4,5,6,7].map(n=>new Audio(`assets/pagina-0${n}.mp3`));sfx.forEach(a=>a.volume=.9);let sfxI=0;
 function flipSound(){const a=sfx[sfxI];sfxI=(sfxI+1)%sfx.length;a.currentTime=0;a.play().catch(()=>{})}
