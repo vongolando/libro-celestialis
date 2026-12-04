@@ -27,6 +27,7 @@ book.addEventListener('pointerdown',e=>{
    era INVERTITA — `downPtr!=='mouse'` restituiva per OGNI touch, quindi touchPtrs non si
    popolava mai e il pinch non poteva partire. Ora passano solo touch/pen. */
   if(downPtr!=='touch'&&downPtr!=='pen')return;
+  clearStageTransition();/* nuovo gesto: la transizione del reset zoom non deve "gommare" pinch/pan (2026-12-05) */
   touchPtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   book.setPointerCapture(e.pointerId);
   if(touchPtrs.size===1){stPanned=false;return}
@@ -80,11 +81,30 @@ book.addEventListener('pointerup',e=>{
   touchPtrs.delete(e.pointerId);
   if(touchPtrs.size===0){pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag')}
   /* Touch: dopo pinch o pan non si sfoglia né si apre nulla (2026-12-04). */
-  if(wasTouch&&wasMulti){clearTimeout(tapTimer);lastTap=0;return}
+  if(wasTouch&&wasMulti){
+    clearTimeout(tapTimer);
+    /* Doppio tap rapido in stato ZOOMATO (2026-12-05): reset al livello originale.
+       I singoli tap zoomati vengono assorbiti dal pan (stPanned) e non arrivano
+       mai al ramo tap, quindi qui contiamo il rilascio come candidato doppio tap
+       solo se il movimento dal down è da TAP (<12px): un drag di pan vero non conta. */
+    if(Math.abs(stZoom-1)>0.001&&Math.hypot(e.clientX-startX,e.clientY-startY)<12){
+      const now=Date.now();
+      if(now-lastTap<300){lastTap=0;resetStageZoom();return}
+      lastTap=now;
+    }
+    lastTap=0;
+    return
+  }
   if(wasTouch&&touchPtrs.size>0)return;
   const distance=e.clientX-startX;const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
   if(Math.abs(distance)>35){clearTimeout(tapTimer);lastTap=0;go(current+(distance<0?1:-1));return}
-  if(busy)return;const now=Date.now();if(now-lastTap<300){clearTimeout(tapTimer);lastTap=0;if(downFace){expandFace(downFace);return}openReader(side);return}lastTap=now;tapTimer=setTimeout(()=>{go(current+(side==='right'?1:-1));lastTap=0},300)
+  if(busy)return;const now=Date.now();if(now-lastTap<300){clearTimeout(tapTimer);lastTap=0;
+  /* Doppio tap rapido (2026-12-05): se lo zoom NON è al livello originale, riporta
+     zoom/pan al livello originale (1×, centrato, animato) — senza dover fare
+     pinch-out per riuscire a sfogliare. A zoom originale il comportamento
+     precedente resta invariato (pagina ingrandita / lettore). */
+  if(Math.abs(stZoom-1)>0.001){resetStageZoom();return}
+  if(downFace){expandFace(downFace);return}openReader(side);return}lastTap=now;tapTimer=setTimeout(()=>{go(current+(side==='right'?1:-1));lastTap=0},300)
 });
 book.addEventListener('pointercancel',()=>{endStageDrag();touchPtrs.clear();pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag');clearTimeout(tapTimer);lastTap=0});
 function openReader(side){const page=side==='left'?sheets[current-1]?.[1]:sheets[current]?.[0];if(!page)return;lastFocus=document.activeElement;zoom=1;const content=document.querySelector('#enlarged');content.replaceChildren(face(page,''));document.querySelector('#readerTitle').textContent=page.title;reader.showModal();setZoom(1)}
@@ -299,9 +319,22 @@ function clampStagePan(){
   const mx=stageEl.offsetWidth*stZoom/2+innerWidth/2-100,my=stageEl.offsetHeight*stZoom/2+innerHeight/2-100;
   stPanX=Math.max(-mx,Math.min(mx,stPanX));stPanY=Math.max(-my,Math.min(my,stPanY));
 }
+let resetStageT=null;
+function clearStageTransition(){stageEl.style.transitionProperty='';stageEl.style.transitionDuration='';stageEl.style.transitionTimingFunction=''}
+function resetStageZoom(){
+  /* Doppio tap rapido (2026-12-05): torna al livello originale (1×, centrato),
+     animato. Transizione TEMPORANEA in LONGHAND su .stage (regola d'oro: mai
+     shorthand; .book/.sheet intatte → sfoglio al sicuro). Rimossa dopo 400ms e
+     a ogni nuovo gesto (pointerdown/wheel), altrimenti resterebbe "gommosa". */
+  stZoom=1;stPanX=0;stPanY=0;
+  stageEl.style.transitionProperty='transform';stageEl.style.transitionDuration='.35s';stageEl.style.transitionTimingFunction='cubic-bezier(.22,.61,.36,1)';
+  applyStage();
+  clearTimeout(resetStageT);resetStageT=setTimeout(clearStageTransition,400)
+}
 document.querySelector('main').addEventListener('wheel',e=>{
   if(expandOpen||reader.open)return;
   e.preventDefault();
+  clearStageTransition();
   stZoom=Math.max(.5,Math.min(3,stZoom*(e.deltaY<0?1.1:1/1.1)));
   clampStagePan();applyStage();
 },{passive:false});
