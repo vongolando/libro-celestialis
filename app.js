@@ -45,7 +45,7 @@ book.addEventListener('pointermove',e=>{
       const [a,b]=[...touchPtrs.values()];
       const nd=Math.max(1,Math.hypot(b.x-a.x,b.y-a.y));
       const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-      stZoom=Math.max(.5,Math.min(3,stZoom*(nd/pinch.d)));
+      stZoom=Math.max(.5,Math.min(5,stZoom*(nd/pinch.d)));
       stPanX+=mx-pinch.mx;stPanY+=my-pinch.my;
       pinch={d:nd,mx,my};
       clampStagePan();applyStage();
@@ -117,7 +117,7 @@ book.addEventListener('pointerup',e=>{
 });
 book.addEventListener('pointercancel',()=>{endStageDrag();touchPtrs.clear();pinch=null;pinchedOnce=false;stPanned=false;stageEl.classList.remove('st-drag');clearTimeout(tapTimer);lastTap=0});
 function openReader(side){const page=side==='left'?sheets[current-1]?.[1]:sheets[current]?.[0];if(!page)return;lastFocus=document.activeElement;zoom=1;const content=document.querySelector('#enlarged');content.replaceChildren(face(page,''));document.querySelector('#readerTitle').textContent=page.title;reader.showModal();setZoom(1)}
-function setZoom(value){zoom=Math.max(1,Math.min(4,value));document.querySelector('#scale').textContent=`${Math.round(zoom*100)}%`;const viewport=document.querySelector('#viewport');document.querySelector('#enlarged').style.width=`${Math.min(800,viewport.clientWidth-40)*zoom}px`}
+function setZoom(value){zoom=Math.max(1,Math.min(5,value));document.querySelector('#scale').textContent=`${Math.round(zoom*100)}%`;const viewport=document.querySelector('#viewport');document.querySelector('#enlarged').style.width=`${Math.min(800,viewport.clientWidth-40)*zoom}px`}
 document.querySelector('#zoomLeft').onclick=()=>openReader('left');document.querySelector('#zoomRight').onclick=()=>openReader('right');document.querySelector('#plus').onclick=()=>setZoom(zoom+.5);document.querySelector('#minus').onclick=()=>setZoom(zoom-.5);document.querySelector('#close').onclick=()=>reader.close();reader.addEventListener('close',()=>lastFocus?.focus());
 document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m'){music.muted=!music.muted;sfx.forEach(a=>a.muted=music.muted);return}if(expandOpen){if(e.key==='Escape')closeExpand();return}if(reader.open)return;if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();go(current+1)}if(e.key==='ArrowLeft'){e.preventDefault();go(current-1)}if(e.key.toLowerCase()==='z'){e.preventDefault();openReader(e.shiftKey?'left':'right')}});
 document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{document.querySelector('#fullscreen').textContent='Schermo intero non disponibile'}};
@@ -257,7 +257,7 @@ expand.addEventListener('wheel',e=>{
   if(!expandOpen)return;
   if(!expCommitted)commitExpandGeometry();
   e.preventDefault();
-  const nz=Math.max(1,Math.min(4,expZoom*(e.deltaY<0?1.12:1/1.12)));
+  const nz=Math.max(1,Math.min(5,expZoom*(e.deltaY<0?1.12:1/1.12)));
   const k=nz/expZoom;
   /* FIX 2026-12-04 ("si allarga verso destra"): prima l'ancora era il cursore del
      mouse → se il cursore stava a sinistra, la crescita andava tutta a destra.
@@ -293,7 +293,7 @@ expand.addEventListener('pointermove',e=>{
     const [a,b]=[...expPtrs.values()];
     const nd=Math.max(1,Math.hypot(b.x-a.x,b.y-a.y));
     const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-    expZoom=Math.max(1,Math.min(4,expZoom*(nd/expPinch.d)));
+    expZoom=Math.max(1,Math.min(5,expZoom*(nd/expPinch.d)));
     expPanX+=mx-expPinch.mx;expPanY+=my-expPinch.my;
     expPinch={d:nd,mx,my};
     if(bgDown)bgDown.moved=true;
@@ -356,7 +356,7 @@ document.querySelector('main').addEventListener('wheel',e=>{
   if(expandOpen||reader.open)return;
   e.preventDefault();
   clearStageTransition();
-  stZoom=Math.max(.5,Math.min(3,stZoom*(e.deltaY<0?1.1:1/1.1)));
+  stZoom=Math.max(.5,Math.min(5,stZoom*(e.deltaY<0?1.1:1/1.1)));
   clampStagePan();applyStage();
 },{passive:false});
 window.addEventListener('resize',()=>{clampStagePan();applyStage()});
