@@ -127,6 +127,21 @@ const MUSIC_SOURCE='assets/soundtrack.mp3';
 const music=document.querySelector('#soundtrack');
 music.loop=true;music.preload='auto';music.volume=.45;
 function playMusic(){const p=music.play();if(p&&p.catch)p.catch(()=>{})}
+/* Pausa/riprende la soundtrack in base alla visibilità della scheda
+   (Page Visibility API, 2026-12-05): hidden = altra scheda / minimizzata /
+   schermo bloccato / in background → PAUSA; tornata visible → RIPRENDI solo se
+   era in riproduzione (prima dello splash, o se l'utente l'ha fermata, resta
+   ferma). Lo stato di muto (tasto M) non viene toccato. */
+let musicShouldResume=false;
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){
+    musicShouldResume=!music.paused;
+    if(!music.paused)music.pause();
+  }else if(document.visibilityState==='visible'){
+    if(musicShouldResume){const p=music.play();if(p&&p.catch)p.catch(()=>{})}
+    musicShouldResume=false;
+  }
+});
 /* SFX per il cambio pagina (consentiti su iOS dopo il primo gesto). */
 const sfx=[1,2,3,4,5,6,7].map(n=>new Audio(`assets/pagina-0${n}.mp3`));sfx.forEach(a=>a.volume=.9);let sfxI=0;
 function flipSound(){const a=sfx[sfxI];sfxI=(sfxI+1)%sfx.length;a.currentTime=0;a.play().catch(()=>{})}
