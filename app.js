@@ -52,8 +52,15 @@ book.addEventListener('pointermove',e=>{
       return;
     }
     if(!pinch&&stZoom>1.001){
-      /* Un dito da zoomato: pan in 4 direzioni (NON sfoglia). */
+      /* Un dito da zoomato: pan in 4 direzioni (NON sfoglia).
+         FIX 2026-12-05 (regressione): stPanned era messo a true con QUALSIASI
+         movimento, quindi il jitter di un TAP da zoomato diventava "pan" e la guard
+         wasPan in pointerup bloccava sia lo sfoglio sia il doppio-tap di reset.
+         Ora: dead-zone di 8px intorno al punto di down. Sotto soglia = TAP
+         (stPanned resta false -> sfoglio + reset funzionano). Sopra soglia = PAN
+         (stPanned=true -> assorbito, non conta come tap -> niente doppio-tap spurio). */
       const dx=e.clientX-p.x,dy=e.clientY-p.y;
+      if(!stPanned&&Math.hypot(dx,dy)<8)return;
       p.x=e.clientX;p.y=e.clientY;
       stPanned=true;
       stageEl.classList.add('st-drag');

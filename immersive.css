@@ -66,6 +66,11 @@ main{height:100%;position:relative;z-index:2;display:grid;place-items:center}
    touch-action: zero impatto su layout/animazioni. */
 #book{touch-action:none}
 #expand{touch-action:none}
+/* Evidenziazione blu al tocco (2026-12-05): il flash -webkit-tap-highlight-color di
+   Safari/Chromium appariva sulle pagine al tap (anche sul doppio tap). Lo azzero su
+   tomo + pagine: selettore NUOVO e ISOLATO, zero impatto su layout/animazioni
+   (.book/.sheet/.stage intatte, regola d'oro). */
+.book,.book .sheet,.book .face,.book .page-image{-webkit-tap-highlight-color:transparent}
 /* ═══ Splash “clicca per iniziare” (2026-12-05) ═════════════════════════════════
    Selettori NUOVI e ISOLATI (#splash, .veil, .parchment, .cta): NON toccano
    .book/.sheet/.stage (regola d'oro del handoff). Transizioni in LONGHAND.
