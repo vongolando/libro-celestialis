@@ -82,6 +82,12 @@ book.addEventListener('pointerup',e=>{
   if(wasTouch&&touchPtrs.size>0)return;
   /* Touch: dopo un pinch questo rilascio è assorbito (niente tap, niente sfoglio). */
   if(wasPinch){clearTimeout(tapTimer);lastTap=0;return}
+  /* FIX 2026-12-05 (bug mobile: "da zoomato, trascinando con il dito il tomo impazzisce,
+     si fa piccolo e resta bloccato fino al doppio tap"): un rilascio che era un PAN
+     (stPanned=true, anche con movimento <24px) NON è un tap. Senza questa guard, due
+     piccoli pan ravvicinati (<350ms) venivano letti come DOPPIO TAP → resetStageZoom():
+     collasso a 1× ("diventa piccolo") e blocco (non si può più pan a zoom 1). */
+  if(wasPan){clearTimeout(tapTimer);lastTap=0;return}
   const rect=book.getBoundingClientRect();const side=e.clientX>rect.left+rect.width/2?'right':'left';
   /* FIX 2026-12-05 (report utente: "se scorro con un dito mi gira le pagine"):
      il drag a 1 dito NON sfoglia MAI. Movimento dal down ≥24px = drag: da zoomato
