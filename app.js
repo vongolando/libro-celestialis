@@ -48,7 +48,7 @@ book.addEventListener('pointermove',e=>{
       stZoom=Math.max(.5,Math.min(5,stZoom*(nd/pinch.d)));
       stPanX+=mx-pinch.mx;stPanY+=my-pinch.my;
       pinch={d:nd,mx,my};
-      clampStagePan();applyStage();
+      clampStagePan();stageFrame();
       return;
     }
     if(!pinch&&stZoom>1.001){
@@ -64,7 +64,7 @@ book.addEventListener('pointermove',e=>{
       p.x=e.clientX;p.y=e.clientY;
       stPanned=true;
       stageEl.classList.add('st-drag');
-      stPanX+=dx;stPanY+=dy;clampStagePan();applyStage();
+      stPanX+=dx;stPanY+=dy;clampStagePan();stageFrame();
     }
     return;
   }
@@ -72,7 +72,7 @@ book.addEventListener('pointermove',e=>{
   const dx=e.clientX-stDrag.x,dy=e.clientY-stDrag.y;
   if(!stDrag.moved){if(Math.hypot(dx,dy)>7)stDrag.moved=true;else return}
   stageEl.classList.add('st-drag');
-  stPanX=stDrag.px+dx;stPanY=stDrag.py+dy;clampStagePan();applyStage();
+  stPanX=stDrag.px+dx;stPanY=stDrag.py+dy;clampStagePan();stageFrame();
 });
 const endStageDrag=()=>{if(!stDrag)return;stDrag=null;stageEl.classList.remove('st-drag')};
 book.addEventListener('pointerup',e=>{
@@ -349,12 +349,22 @@ window.addEventListener('resize',()=>{if(expandOpen)closeExpand()});
 const stageEl=document.querySelector('.stage');
 let stZoom=1,stPanX=0,stPanY=0;
 function applyStage(){stageEl.style.transform=`translate(${stPanX}px,${stPanY}px) scale(${stZoom})`}
+/* FLICKER FIX (2026-12-05): (1) cache di offsetWidth/Height → NIENTE forced-reflow
+   a ogni evento pinch/pan/wheel (era la causa principale dei dropped frame); si
+   aggiorna solo su resize; (2) il transform viene scritto UNA volta per frame (rAF)
+   → un solo composite, niente frame "a metà" con i piani 3D disordinati o il layer
+   non composto. Non tocca .book/.sheet né le transizioni (regola d'oro al sicuro). */
+let stageW=stageEl.offsetWidth,stageH=stageEl.offsetHeight;
+function refreshStageSize(){stageW=stageEl.offsetWidth;stageH=stageEl.offsetHeight}
 function clampStagePan(){
-  /* offsetWidth/Height = dimensioni di layout (non influenzate dal transform):
-     richiede sempre ≥100px di tomo visibile su ogni asse. */
-  const mx=stageEl.offsetWidth*stZoom/2+innerWidth/2-100,my=stageEl.offsetHeight*stZoom/2+innerHeight/2-100;
+  /* Richiede sempre ≥100px di tomo visibile su ogni asse. Usa la CACHED stageW/H
+     (niente offsetWidth a ogni evento = niente layout-thrash durante lo zoom). */
+  const mx=stageW*stZoom/2+innerWidth/2-100,my=stageH*stZoom/2+innerHeight/2-100;
   stPanX=Math.max(-mx,Math.min(mx,stPanX));stPanY=Math.max(-my,Math.min(my,stPanY));
 }
+let stageRaf=0;
+function stageFrame(){if(stageRaf)return;stageRaf=requestAnimationFrame(()=>{stageRaf=0;applyStage()})}
+function cancelStageFrame(){if(stageRaf){cancelAnimationFrame(stageRaf);stageRaf=0}}
 let resetStageT=null;
 function clearStageTransition(){stageEl.style.transitionProperty='';stageEl.style.transitionDuration='';stageEl.style.transitionTimingFunction=''}
 function resetStageZoom(){
@@ -363,6 +373,7 @@ function resetStageZoom(){
      shorthand; .book/.sheet intatte → sfoglio al sicuro). Rimossa dopo 400ms e
      a ogni nuovo gesto (pointerdown/wheel), altrimenti resterebbe "gommosa". */
   stZoom=1;stPanX=0;stPanY=0;
+  cancelStageFrame();
   stageEl.style.transitionProperty='transform';stageEl.style.transitionDuration='.35s';stageEl.style.transitionTimingFunction='cubic-bezier(.22,.61,.36,1)';
   applyStage();
   clearTimeout(resetStageT);resetStageT=setTimeout(clearStageTransition,400)
@@ -372,8 +383,8 @@ document.querySelector('main').addEventListener('wheel',e=>{
   e.preventDefault();
   clearStageTransition();
   stZoom=Math.max(.5,Math.min(5,stZoom*(e.deltaY<0?1.1:1/1.1)));
-  clampStagePan();applyStage();
+  clampStagePan();stageFrame();
 },{passive:false});
-window.addEventListener('resize',()=>{clampStagePan();applyStage()});
+window.addEventListener('resize',()=>{refreshStageSize();clampStagePan();applyStage()});
 
 
