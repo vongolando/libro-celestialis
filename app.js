@@ -143,7 +143,7 @@ function dismissSplash(){
   playMusic();
   splash.classList.add('open');
   const dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:1150;
-  setTimeout(()=>{splash.setAttribute('hidden','');splash.style.display='none';if(book)book.focus({preventScroll:true})},dur)
+  setTimeout(()=>{splash.setAttribute('hidden','');splash.style.display='none';window.dispatchEvent(new CustomEvent('splash-dismiss'));if(book)book.focus({preventScroll:true})},dur)
 }
 if(splash){
   splash.addEventListener('click',dismissSplash);

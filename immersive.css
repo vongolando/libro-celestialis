@@ -73,7 +73,11 @@ main{height:100%;position:relative;z-index:2;display:grid;place-items:center}
    l'autoplay su iOS/Android). Vincolo grafico: niente neri/grigi scurissimi. */
 #splash{position:fixed;inset:0;z-index:60;overflow:hidden;display:grid;place-items:center;cursor:pointer;user-select:none;-webkit-user-select:none;background:radial-gradient(ellipse at 25% 28%,#ffffff,transparent 55%),radial-gradient(ellipse at 74% 72%,#f4f8fb,transparent 50%),#dbe6ef}
 #splash[hidden]{display:none}
-.veil{position:absolute;top:0;bottom:0;width:51%;pointer-events:none;background:radial-gradient(ellipse at 32% 26%,#ffffff,transparent 58%),radial-gradient(ellipse at 70% 74%,#f5fafd,transparent 52%),linear-gradient(158deg,#eef4f9,#d3e0ea);box-shadow:inset 0 0 70px 30px rgba(255,255,255,.75);filter:blur(3px);transition-property:transform,opacity;transition-duration:1.05s;transition-timing-function:cubic-bezier(.62,.04,.2,1)}
+/* Le .veil sono ORA <canvas> WebGL (splash-clouds.js): due metà dello stesso campo
+   di nuvole turbolente di clouds.js (sfondo del libro), sincrono. Niente gradienti
+   chiari: sono opache e coprono il libro. Il gradiente chiaro resta SOLO su #splash
+   come fallback (visibile solo se WebGL manca). */
+.veil{position:absolute;top:0;height:100%;width:51%;pointer-events:none;display:block;transition-property:transform,opacity;transition-duration:1.05s;transition-timing-function:cubic-bezier(.62,.04,.2,1)}
 .veil-left{left:0}
 .veil-right{right:0}
 #splash.open .veil-left{transform:translateX(-114%)}
